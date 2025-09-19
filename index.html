@@ -7,7 +7,6 @@
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <link rel="icon" type="image/png" href="img/favicon.png" />
       <script src="js/jquery.js"></script>
-      <script src="js/loader.js"></script> 
       <link href="css/bootstrap.min.css" rel="stylesheet">
       <link href="css/trafika.unified.css" rel="stylesheet">
       <link href="css/trafika.css" rel="stylesheet">
@@ -683,6 +682,132 @@
       <script src="js/jquery.lettering-0.6.1.min.js"></script> <!--Animaciones-->
 	   <script src="js/jquery.superscrollorama.js"></script> <!--Animaciones-->
       <script src="https://cdnjs.cloudflare.com/ajax/libs/prefixfree/1.0.7/prefixfree.min.js"></script> <!--Animaciones de texto actuales-->
+      
+      
+<script>
+/* ===== Safari-only: zoom del hero sin parpadeo ===== */
+(function(){
+  var ua = navigator.userAgent;
+  var isSafari = /^((?!chrome|android).)*safari/i.test(ua);
+  if (!isSafari) return;
+
+  function biggestVisibleImg(){
+    var imgs = Array.prototype.slice.call(document.images || []);
+    var winH = window.innerHeight || document.documentElement.clientHeight || 800;
+    var best = null, bestArea = 0;
+    for (var i=0;i<imgs.length;i++){
+      var r = imgs[i].getBoundingClientRect();
+      if (r.bottom < 0 || r.top > winH*1.2) continue;
+      var area = Math.max(0, Math.min(r.bottom, winH) - Math.max(r.top, 0)) * Math.max(0, r.width);
+      if (area > bestArea) { bestArea = area; best = imgs[i]; }
+    }
+    return best;
+  }
+
+  var target = biggestVisibleImg();
+  if (!target || target.__safariZoomFixed) return;
+  target.__safariZoomFixed = true;
+
+  // === Fuerza capa estable en IMG y contenedor ===
+  var css = document.createElement('style');
+  css.textContent = `
+    .safari-zoom-fix {
+      will-change: transform, opacity;
+      transform-origin: center center !important;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      image-rendering: auto;
+    }
+  `;
+  document.head.appendChild(css);
+
+  target.classList.add('safari-zoom-fix');
+  // Promueve y fija opacidad levemente distinta de 1 para evitar “capa perdida”
+  target.style.opacity = '0.999'; // imperceptible pero mantiene compositor de Safari
+  // Padre: evita asomar bordes al iniciar el zoom
+  var p = target.parentElement;
+  if (p) {
+    p.style.overflow = p.style.overflow || 'hidden';
+    p.style.contain = p.style.contain || 'paint';
+    p.style.webkitTransform = p.style.webkitTransform || 'translateZ(0)'; // capa propia
+    p.style.transform = p.style.transform || 'translateZ(0)';
+  }
+
+  // === Parámetros del zoom ===
+  var base = 1.01;     // mínimo > 1 para que Safari no te apague la capa
+  var max  = 1.10;     // fin (~10%)
+  var span = Math.max(1, (window.innerHeight || 900) * 0.9);
+  var lastScale = 0;
+  var ticking = false, paused = false;
+
+  function easeOutCubic(t){ return 1 - Math.pow(1 - t, 3); }
+
+  function calcScale(){
+    var rect = target.getBoundingClientRect();
+    var start = -window.innerHeight * 0.1;
+    var end   = start + span;
+    var t = (0 - rect.top - start) / (end - start);
+    t = Math.max(0, Math.min(1, t));
+    var s = base + (max - base) * easeOutCubic(t);
+    if (s < base) s = base;
+    return s;
+  }
+
+  function applyScale(s){
+    var tr = 'translate3d(0,0,0) scale(' + s + ')';
+    // Pequeña rotación nula evita que Safari libere la capa entre frames
+    var trWeb = 'translate3d(0,0,0) scale(' + s + ') rotateZ(0.0001deg)';
+    target.style.webkitTransform = trWeb;
+    target.style.transform = tr;
+  }
+
+  function update(){
+    ticking = false;
+    if (paused) return;
+    var s = calcScale();
+    // Histeresis: no actualices si el delta es muy chico (evita “flip” de compositor)
+    if (Math.abs(s - lastScale) > 0.002) {
+      applyScale(s);
+      lastScale = s;
+    }
+  }
+
+  function onScrollOrResize(){
+    if (!ticking){
+      ticking = true;
+      requestAnimationFrame(update);
+    }
+  }
+
+  // Arranque con escala base estable
+  lastScale = base;
+  applyScale(base);
+  update();
+  window.addEventListener('scroll', onScrollOrResize, {passive:true});
+  window.addEventListener('resize', onScrollOrResize, {passive:true});
+  document.addEventListener('visibilitychange', function(){
+    paused = document.hidden;
+    if (!paused) onScrollOrResize();
+  });
+
+  // Reintenta seleccionar el hero si el layout cambia post-carga
+  setTimeout(function(){
+    var again = biggestVisibleImg();
+    if (again && again !== target && !again.__safariZoomFixed){
+      target.classList.remove('safari-zoom-fix');
+      target.style.transform = target.style.webkitTransform = '';
+      target = again;
+      target.__safariZoomFixed = true;
+      target.classList.add('safari-zoom-fix');
+      lastScale = base;
+      applyScale(base);
+      onScrollOrResize();
+    }
+  }, 1200);
+})();
+</script>
+
+
 	   <script src="js/trafika.unified.js"></script> <!--General-->
       <script src="js/trafika.js"></script> <!--3D-->
       <script src="js/script.js"></script> <!--3D scroll-->
@@ -1108,3 +1233,47 @@ h1.js-blur-on-view.rewind span {
   })();
   </script>  
 </html>
+
+<script>
+/* Fusible cross-browser: asegura start-anim y cierra el loader pase lo que pase */
+(function () {
+  var done = false;
+  function startAnim() {
+    if (done) return; done = true;
+    document.body.classList.add('start-anim');
+    document.documentElement.classList.remove('disable-scroll');
+    var l = document.querySelector('.loader');
+    if (l) {
+      l.style.transition = 'opacity .45s ease';
+      l.style.opacity = '0';
+      l.style.pointerEvents = 'none';
+      setTimeout(function(){ if (l.parentNode) l.parentNode.removeChild(l); }, 480);
+    }
+  }
+  function loaderGone() {
+    var el = document.querySelector('.loader'); if (!el) return true;
+    var s = getComputedStyle(el);
+    return s.display === 'none' || s.visibility === 'hidden' || parseFloat(s.opacity) < 0.05;
+  }
+
+  // 1) Si ya cargó, arranca ya
+  if (document.readyState === 'complete' || loaderGone()) { startAnim(); }
+
+  // 2) Escucha load (por si todavía no ocurre)
+  window.addEventListener('load', function(){ startAnim(); }, { once:true });
+
+  // 3) Observa el contador de tu loader (cuando llegue a 100)
+  var tl = document.getElementById('textloader');
+  if (tl && 'MutationObserver' in window) {
+    new MutationObserver(function(){
+      var n = parseInt((tl.textContent || tl.getAttribute('data-load') || '').replace(/\D/g,''), 10);
+      if (n >= 100) startAnim();
+    }).observe(tl, {characterData:true, childList:true, subtree:true, attributes:true});
+  }
+
+  // 4) Fallback duro por si algo se bloquea (Safari/Firefox con recursos externos)
+  setTimeout(startAnim, 12000);
+})();
+</script>
+
+

@@ -79,3 +79,5 @@ var pageStatus = null;
 				updateProgress();            
 			}
 		}, 10);
+
+		
